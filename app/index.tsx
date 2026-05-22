@@ -4,13 +4,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, BackHandler, Dimensions, Image, Platform, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View, Modal, Linking } from 'react-native';
 import { WebView } from 'react-native-webview';
 
+// --- CONFIGURAZIONE ---
 const TMDB_API_KEY = "d3667aaae610489566261eb4cff9f348";
 const BASE_IMAGE_URL = "https://image.tmdb.org/t/p/w500";
 const BACKDROP_URL = "https://image.tmdb.org/t/p/original";
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window'); 
 
-// VERSIONE 42 - RIPRISTINO CB01 E SBLOCCO PLAYER INTEGRATO SERIE TV
-const APP_VERSION_CODE = 42; 
+// VERSIONE 45 - PLAYER SERIE ADATTIVO E POPUP KILLER
+const APP_VERSION_CODE = 45; 
 
 const GITHUB_RAW_LINK = "https://raw.githubusercontent.com/flaviodetroia02-blip/NetChill-app/main/link.txt";
 const GITHUB_UPDATE_LINK = "https://raw.githubusercontent.com/flaviodetroia02-blip/NetChill-app/main/update.json";
@@ -313,7 +314,6 @@ export default function App() {
 
       const safeDomain = streamingDomain && streamingDomain.startsWith('http') ? streamingDomain : 'https://cineblog001.bar';
       const cleanTitle = (item.title || item.name).replace(/[^a-zA-Z0-9 ]/g, " ").trim();
-      
       const searchUrl = `${safeDomain}/index.php?do=search&subaction=search&story=${encodeURIComponent(cleanTitle)}`;
       const finalUrl = lastUrlToSave ? lastUrlToSave : searchUrl;
       
@@ -405,52 +405,63 @@ export default function App() {
     true;
   `;
 
-  // LOGICA CSS DINAMICA - FIX PLAYER INTEGRATO CB01
+  // --- LOGICA CSS DINAMICA - PLAYER SERIE ADATTIVO E POPUP KILLER ---
   const dynamicJS = `
     (function() {
-      const isCb01 = window.location.hostname.includes('cineblog') || window.location.hostname.includes('cb01');
-      const isMainSite = isCb01 || window.location.hostname.includes('${streamingDomain.replace('https://', '').replace('http://', '')}');
+      // 1. UCCIDI POPUP ALLA SORGENTE
+      // Paralizza la capacità dei bottoni finti di aprire nuove pagine
+      window.open = function() { return null; };
 
-      if (isMainSite) {
+      const isCb01 = window.location.hostname.includes('cineblog') || window.location.hostname.includes('cb01');
+
+      if (isCb01) {
         const tvStyle = document.createElement('style');
         
+        // 2. CSS SICURO: Nascondi distrazioni, ma esalta il player
         tvStyle.innerHTML = \`
           html, body { background-color: #000000 !important; color: #ffffff !important; margin: 0 !important; padding: 0 !important; overflow-x: hidden !important; }
           
-          /* Nascondiamo tutto ciò che non serve. RIMOSSA l'eliminazione aggressiva di div generici */
+          /* Via header, footer e blocchi laterali */
           header, footer, nav, aside, #sidebar, .sidebar, .widget, .ads, .banner, .top-header, .head, #header, .mobile-header, .social-share, .tags, .breadcrumb, form, .speedbar, .berrors { 
-            display: none !important; opacity: 0 !important; visibility: hidden !important; width: 0 !important; height: 0 !important; 
+            display: none !important; 
           }
           
+          /* Centra il contenuto */
           main, #content, .content, article, #dle-content { 
-            width: 100vw !important; max-width: 100% !important; padding: 0 !important; margin: 0 auto !important; box-sizing: border-box !important; display: flex !important; flex-direction: column !important; align-items: center !important;
+            width: 100vw !important; max-width: 100% !important; padding: 5px !important; margin: 0 auto !important; box-sizing: border-box !important; display: flex !important; flex-direction: column !important; align-items: center !important;
           }
           
-          .short, .post { margin-top: 15px !important; margin-bottom: 20px !important; text-align: center !important; width: 95% !important; max-width: 500px !important; background: #111 !important; padding: 15px !important; border-radius: 12px !important; }
-          .short img, .post img { transform: scale(1.05) !important; border-radius: 8px !important; margin-bottom: 15px !important; max-width: 100% !important; height: auto !important; }
-          .story-heading, .title { font-size: 22px !important; margin-top: 10px !important; font-family: sans-serif !important; text-align: center; }
-          .story-heading a, .title a { color: #ffffff !important; text-decoration: none !important; }
-          
-          /* STILE PREMIUM PER EVENTUALI LINK CLASSICI */
-          .su-spoiler, .episodios { margin-bottom: 12px !important; width: 95% !important; max-width: 600px !important; border-radius: 8px !important; overflow: hidden !important; background: #1A1A1A !important; }
-          .su-spoiler-title, .se-title { background-color: #E50914 !important; color: #FFFFFF !important; padding: 15px !important; font-weight: bold !important; font-size: 16px !important; text-align: center !important; cursor: pointer; }
-          .su-spoiler-content, .se-c { background-color: #0A0A0A !important; padding: 15px !important; display: block !important; }
-          
-          .su-spoiler-content a, .content a[target="_blank"], .episodios li a { 
-              display: inline-block !important; background-color: #333 !important; color: white !important; padding: 10px 15px !important; border-radius: 6px !important; text-decoration: none !important; font-weight: bold !important; font-size: 14px !important; text-align: center !important; margin: 5px !important; border: 1px solid #555 !important;
-          }
-          
-          /* IL SEGRETO DELLE SERIE TV: Forzare l'iframe del player integrato a mostrarsi gigante */
+          /* 3. IL PLAYER DELLE SERIE: GRANDE E SPAZIOSO */
           .video-container, div[id*="player"], div[class*="player"] {
-            width: 100vw !important; max-width: 100% !important; height: 350px !important; min-height: 300px !important; margin: 0 !important; padding: 0 !important; background-color: #000 !important; display: block !important; visibility: visible !important; opacity: 1 !important;
+            width: 100vw !important; 
+            max-width: 100% !important; 
+            height: auto !important; 
+            min-height: 400px !important; /* Spazio extra per far scendere il menu degli episodi */
+            margin: 10px 0 !important; 
+            background-color: #000 !important; 
+            display: block !important; 
+            visibility: visible !important; 
+            opacity: 1 !important;
           }
           
+          /* L'iframe vero e proprio del video o menu serie */
           iframe {
-            width: 100vw !important; max-width: 100vw !important; height: 350px !important; min-height: 300px !important; border: none !important; margin: 0 !important; display: block !important; visibility: visible !important; opacity: 1 !important; z-index: 9999 !important; background-color: #000 !important;
+            width: 100vw !important; 
+            max-width: 100% !important; 
+            height: 450px !important; /* Dimensioni fisse enormi per sicurezza */
+            min-height: 350px !important; 
+            border: none !important; 
+            margin: 0 !important; 
+            display: block !important; 
+            visibility: visible !important; 
+            opacity: 1 !important; 
+            z-index: 9999 !important; 
+            background-color: #000 !important;
           }
         \`;
         document.documentElement.appendChild(tvStyle); 
 
+        // Rimuove target blank per i pochi link rimasti
         document.addEventListener('click', function(e) {
           let target = e.target.closest('a');
           if (target && target.target === '_blank') {
@@ -458,16 +469,26 @@ export default function App() {
           }
         }, true);
 
-        // Pulizia banner fake limitata alle sole immagini
+        // Pulizia banner e testi esca
         setInterval(() => {
           document.querySelectorAll('img').forEach(img => {
               let src = (img.src || '').toLowerCase();
               let alt = (img.alt || '').toLowerCase();
               if (src.includes('download') || src.includes('4k') || src.includes('banner') || alt.includes('download') || alt.includes('4k')) {
                   img.style.display = 'none';
+                  if(img.parentElement && img.parentElement.tagName === 'A') {
+                      img.parentElement.style.display = 'none';
+                  }
               }
           });
-        }, 1000);
+
+          document.querySelectorAll('a, p, span, b, strong').forEach(el => {
+            const txt = (el.textContent || '').toLowerCase();
+            if (txt.includes('cliccaci per') || txt.includes('scarica download') || txt.includes('hd/4k gratis') || txt.includes('cerca su cb01')) {
+              el.style.display = 'none';
+            }
+          });
+        }, 500);
       }
 
       window.addEventListener('message', function(e) {
@@ -482,7 +503,12 @@ export default function App() {
       function attachToVideo(v) {
         if (!v || v.dataset.hooked) return;
         v.dataset.hooked = "true"; 
-        
+
+        if (!isCb01) {
+          v.muted = false;
+          v.play().catch(e=>{});
+        }
+
         const trySeek = () => {
           if (!hasSeeked && v.readyState >= 1) {
             if (Math.abs(v.currentTime - initialSavedTime) > 5) { 
@@ -511,7 +537,17 @@ export default function App() {
           }
         }, 1000);
       }
-      setInterval(() => { document.querySelectorAll('video').forEach(attachToVideo); }, 1000);
+
+      setInterval(() => {
+        document.querySelectorAll('video').forEach(attachToVideo);
+        document.querySelectorAll('iframe').forEach(frame => {
+          try {
+            if (frame.contentDocument) {
+              frame.contentDocument.querySelectorAll('video').forEach(attachToVideo);
+            }
+          } catch(e) {}
+        });
+      }, 500);
     })();
     true;
   `;
@@ -739,14 +775,16 @@ export default function App() {
             {isWebViewLoading && (
               <View style={{ ...StyleSheet.absoluteFillObject, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center', zIndex: 10 }}>
                 <ActivityIndicator size="large" color="#E50914" />
-                <Text style={{ color: '#E50914', marginTop: 15, fontWeight: 'bold', fontSize: 16 }}>Caricamento in corso...</Text>
+                <Text style={{ color: '#E50914', marginTop: 15, fontWeight: 'bold', fontSize: 16 }}>Agganciamento Server...</Text>
               </View>
             )}
 
             <WebView 
               ref={webViewRef}
               originWhitelist={['*']}
+              // 🔴 IL BLOCCO POP-UP PERFETTO (Non blocca la navigazione interna, blocca le nuove schede)
               setSupportMultipleWindows={false}
+              
               onLoadStart={() => setIsWebViewLoading(true)}
               onLoadEnd={() => setIsWebViewLoading(false)}
               onError={() => setIsWebViewLoading(false)}
