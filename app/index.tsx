@@ -1,35 +1,3 @@
-Ho analizzato attentamente entrambi i video che hai caricato. Sono stati fondamentali perché mi hanno mostrato esattamente cosa succedeva sul tuo schermo.
-
-Ecco la diagnosi precisa dei **due errori** che hai documentato e come li ho disintegrati in questa nuova **Versione 47 (La Definitiva)**.
-
-### Errore 1 (Video del Film "Michael" - La rotella infinita)
-
-Nel video si vede che clicchi "Play" sul film, il video cerca di partire, ma all'improvviso compare la scritta "Caricamento in corso..." con la rotella rossa, e rimane bloccata sopra al video per sempre.
-
-* **Perché succedeva:** Quando cliccavi play, il player video (che è un iframe) iniziava a scaricare il flusso video. La nostra app pensava: *"Oh, la pagina sta caricando qualcosa, accendo la rotella!"*. Ma siccome un video "carica" per tutta la sua durata, l'app non spegneva mai la rotella.
-* **La Soluzione:** Ho eliminato del tutto la nostra rotella manuale. Ho usato un comando nativo di React Native (`startInLoadingState={true}`) che fa comparire il caricamento **solo la primissima volta che apri la pagina**. Una volta che la pagina è apparsa, la rotella muore. Quando clicchi Play, il video partirà senza che nessuna rotella ti si piazzi davanti.
-
-### Errore 2 (Video di "The Boys" - Serie TV e Schermo Nero)
-
-Nel video si vede una cosa importantissima: stai cliccando sul bottone rosso gigante con scritto **"Guarda Ora 4K GRATIS"**.
-
-* Quello **NON è il player della serie**, è un finto banner pubblicitario (un virus, in pratica) messo dal sito per fregare gli utenti. Quando lo clicchi, il telefono cerca di aprire un'altra app (ti esce la scelta tra Chrome e Opera) e l'app va in tilt.
-* **La Soluzione:**
-1. Con l'architettura della versione precedente (che ho mantenuto e potenziato qui), **non vedrai mai più quella pagina ingannevole**. Quando cliccherai su "The Boys", ti si aprirà la schermata nativa pulita con la lista degli episodi (Stile Netflix).
-2. Quando sceglierai l'episodio, l'app cercherà direttamente il video.
-3. Ho aggiunto uno script "Killer" ancora più aggressivo che **cancella fisicamente dal codice** qualsiasi bottone contenga le parole "4K", "Gratis" o "Download".
-
-
-
----
-
-### IL CODICE DELLA VERSIONE 47
-
-Questo codice unisce la **Grafica Nativa per le Serie TV** (quindi zero pubblicità per la scelta degli episodi) e il **Fix definitivo per la rotella di caricamento** dei film.
-
-Copia, incolla in `app/index.tsx` e crea l'APK. Ci siamo.
-
-```javascript
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Audio } from 'expo-av';
 import React, { useEffect, useRef, useState } from 'react';
@@ -993,5 +961,3 @@ const styles = StyleSheet.create({
   episodeContainerNativo: { flexDirection: 'row', backgroundColor: '#111', padding: 10, borderRadius: 8, marginBottom: 10, alignItems: 'center', borderWidth: 1, borderColor: '#222' },
   episodeThumbNativa: { width: 90, height: 60, borderRadius: 4, backgroundColor: '#222' }
 });
-
-```
