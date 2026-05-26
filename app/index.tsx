@@ -10,8 +10,7 @@ const BASE_IMAGE_URL = "https://image.tmdb.org/t/p/w500";
 const BACKDROP_URL = "https://image.tmdb.org/t/p/original";
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window'); 
 
-// VERSIONE 45 - PLAYER SERIE ADATTIVO E POPUP KILLER
-const APP_VERSION_CODE = 45; 
+const APP_VERSION_CODE = 46; 
 
 const GITHUB_RAW_LINK = "https://raw.githubusercontent.com/flaviodetroia02-blip/NetChill-app/main/link.txt";
 const GITHUB_UPDATE_LINK = "https://raw.githubusercontent.com/flaviodetroia02-blip/NetChill-app/main/update.json";
@@ -47,6 +46,12 @@ export default function App() {
   const [targetUrl, setTargetUrl] = useState('');
   const [currentMovie, setCurrentMovie] = useState(null); 
   const [isWebViewLoading, setIsWebViewLoading] = useState(false);
+
+  // Stati Nuovi per l'Interfaccia Nativa Serie TV
+  const [selectedMedia, setSelectedMedia] = useState(null);
+  const [activeSeason, setActiveSeason] = useState(1);
+  const [episodesList, setEpisodesList] = useState([]);
+  const [loadingEpisodes, setLoadingEpisodes] = useState(false);
 
   const [showTrailer, setShowTrailer] = useState(false);
   const [isTrailerMuted, setIsTrailerMuted] = useState(true); 
@@ -181,11 +186,12 @@ export default function App() {
   useEffect(() => {
     const backAction = () => {
       if (targetUrl) { if (webViewRef.current) webViewRef.current.goBack(); return true; }
+      if (selectedMedia) { setSelectedMedia(null); return true; }
       return false; 
     };
     const backHandler = BackHandler.addEventListener('hardwareBackPress', backAction);
     return () => backHandler.remove();
-  }, [targetUrl]);
+  }, [targetUrl, selectedMedia]);
 
   useEffect(() => {
     startCinematicSplash();
@@ -196,6 +202,24 @@ export default function App() {
   }, []);
 
   useEffect(() => { fetchHomeData(selectedGenre); }, [mediaType]);
+
+  // Carica episodi quando cambia la stagione selezionata
+  useEffect(() => {
+    if (selectedMedia && mediaType === 'tv') {
+      fetchSeasonEpisodes(selectedMedia.id, activeSeason);
+    }
+  }, [activeSeason, selectedMedia]);
+
+  const fetchSeasonEpisodes = async (seriesId, seasonNumber) => {
+    setLoadingEpisodes(true);
+    try {
+      const res = await fetch(`https://api.themoviedb.org/3/tv/${seriesId}/season/${seasonNumber}?api_key=${TMDB_API_KEY}&language=it-IT`).then(r => r.json());
+      setEpisodesList(res.episodes || []);
+    } catch (e) {
+      setEpisodesList([]);
+    }
+    setLoadingEpisodes(false);
+  };
 
   const checkForUpdates = async () => {
     try {
@@ -288,7 +312,21 @@ export default function App() {
     } catch (e) {}
   };
 
-  const startPlaying = async (item, isResume = false) => {
+  // Funzione che smista il click: i Film partono subito, le Serie aprono la UI Nativa
+  const handleMediaSelection = async (item) => {
+    if (mediaType === 'movie') {
+      startPlaying(item, `${item.title || item.name}`);
+    } else {
+      // Ottieni i dettagli completi della serie (per sapere il numero di stagioni)
+      try {
+        const fullDetails = await fetch(`https://api.themoviedb.org/3/tv/${item.id}?api_key=${TMDB_API_KEY}&language=it-IT`).then(r => r.json());
+        setSelectedMedia(fullDetails);
+        setActiveSeason(1);
+      } catch (e) {}
+    }
+  };
+
+  const startPlaying = async (item, searchString, isResume = false) => {
     if (!activeProfile) return;
     try {
       let currentHistory = [...continueWatching];
@@ -313,8 +351,8 @@ export default function App() {
       playProgressRef.current = progressToSave;
 
       const safeDomain = streamingDomain && streamingDomain.startsWith('http') ? streamingDomain : 'https://cineblog001.bar';
-      const cleanTitle = (item.title || item.name).replace(/[^a-zA-Z0-9 ]/g, " ").trim();
-      const searchUrl = `${safeDomain}/index.php?do=search&subaction=search&story=${encodeURIComponent(cleanTitle)}`;
+      const cleanSearch = searchString.replace(/[^a-zA-Z0-9 ]/g, " ").trim();
+      const searchUrl = `${safeDomain}/index.php?do=search&subaction=search&story=${encodeURIComponent(cleanSearch)}`;
       const finalUrl = lastUrlToSave ? lastUrlToSave : searchUrl;
       
       setTargetUrl(finalUrl);
@@ -405,88 +443,41 @@ export default function App() {
     true;
   `;
 
-  // --- LOGICA CSS DINAMICA - PLAYER SERIE ADATTIVO E POPUP KILLER ---
+  // LOGICA CSS COMPATIBILE ED EXTRA-LARGE PER IL PLAYER INTERNO DI CB01
   const dynamicJS = `
     (function() {
-      // 1. UCCIDI POPUP ALLA SORGENTE
-      // Paralizza la capacità dei bottoni finti di aprire nuove pagine
-      window.open = function() { return null; };
+      window.open = function() { return null; }; // Blocca aperture pop-up
 
       const isCb01 = window.location.hostname.includes('cineblog') || window.location.hostname.includes('cb01');
 
       if (isCb01) {
         const tvStyle = document.createElement('style');
-        
-        // 2. CSS SICURO: Nascondi distrazioni, ma esalta il player
         tvStyle.innerHTML = \`
           html, body { background-color: #000000 !important; color: #ffffff !important; margin: 0 !important; padding: 0 !important; overflow-x: hidden !important; }
-          
-          /* Via header, footer e blocchi laterali */
           header, footer, nav, aside, #sidebar, .sidebar, .widget, .ads, .banner, .top-header, .head, #header, .mobile-header, .social-share, .tags, .breadcrumb, form, .speedbar, .berrors { 
             display: none !important; 
           }
-          
-          /* Centra il contenuto */
           main, #content, .content, article, #dle-content { 
             width: 100vw !important; max-width: 100% !important; padding: 5px !important; margin: 0 auto !important; box-sizing: border-box !important; display: flex !important; flex-direction: column !important; align-items: center !important;
           }
-          
-          /* 3. IL PLAYER DELLE SERIE: GRANDE E SPAZIOSO */
           .video-container, div[id*="player"], div[class*="player"] {
-            width: 100vw !important; 
-            max-width: 100% !important; 
-            height: auto !important; 
-            min-height: 400px !important; /* Spazio extra per far scendere il menu degli episodi */
-            margin: 10px 0 !important; 
-            background-color: #000 !important; 
-            display: block !important; 
-            visibility: visible !important; 
-            opacity: 1 !important;
+            width: 100vw !important; max-width: 100% !important; height: auto !important; min-height: 400px !important; margin: 10px 0 !important; background-color: #000 !important; display: block !important; visibility: visible !important; opacity: 1 !important;
           }
-          
-          /* L'iframe vero e proprio del video o menu serie */
           iframe {
-            width: 100vw !important; 
-            max-width: 100% !important; 
-            height: 450px !important; /* Dimensioni fisse enormi per sicurezza */
-            min-height: 350px !important; 
-            border: none !important; 
-            margin: 0 !important; 
-            display: block !important; 
-            visibility: visible !important; 
-            opacity: 1 !important; 
-            z-index: 9999 !important; 
-            background-color: #000 !important;
+            width: 100vw !important; max-width: 100% !important; height: 450px !important; min-height: 350px !important; border: none !important; margin: 0 !important; display: block !important; visibility: visible !important; opacity: 1 !important; z-index: 9999 !important; background-color: #000 !important;
           }
         \`;
         document.documentElement.appendChild(tvStyle); 
 
-        // Rimuove target blank per i pochi link rimasti
         document.addEventListener('click', function(e) {
           let target = e.target.closest('a');
-          if (target && target.target === '_blank') {
-            target.target = '_self';
-          }
+          if (target && target.target === '_blank') target.target = '_self';
         }, true);
 
-        // Pulizia banner e testi esca
         setInterval(() => {
           document.querySelectorAll('img').forEach(img => {
               let src = (img.src || '').toLowerCase();
-              let alt = (img.alt || '').toLowerCase();
-              if (src.includes('download') || src.includes('4k') || src.includes('banner') || alt.includes('download') || alt.includes('4k')) {
-                  img.style.display = 'none';
-                  if(img.parentElement && img.parentElement.tagName === 'A') {
-                      img.parentElement.style.display = 'none';
-                  }
-              }
-          });
-
-          document.querySelectorAll('a, p, span, b, strong').forEach(el => {
-            const txt = (el.textContent || '').toLowerCase();
-            if (txt.includes('cliccaci per') || txt.includes('scarica download') || txt.includes('hd/4k gratis') || txt.includes('cerca su cb01')) {
-              el.style.display = 'none';
-            }
+              if (src.includes('download') || src.includes('4k') || src.includes('banner')) img.style.display = 'none';
           });
         }, 500);
       }
@@ -498,24 +489,15 @@ export default function App() {
       });
 
       let initialSavedTime = parseFloat("${playProgressRef.current || 0}");
-      let currentUrl = location.href; let hasSeeked = (initialSavedTime < 5); let lastSaved = 0;
+      let hasSeeked = (initialSavedTime < 5); let lastSaved = 0;
 
       function attachToVideo(v) {
         if (!v || v.dataset.hooked) return;
         v.dataset.hooked = "true"; 
-
-        if (!isCb01) {
-          v.muted = false;
-          v.play().catch(e=>{});
-        }
-
+        
         const trySeek = () => {
           if (!hasSeeked && v.readyState >= 1) {
-            if (Math.abs(v.currentTime - initialSavedTime) > 5) { 
-              v.currentTime = initialSavedTime; 
-            } else { 
-              hasSeeked = true; 
-            }
+            if (Math.abs(v.currentTime - initialSavedTime) > 5) { v.currentTime = initialSavedTime; } else { hasSeeked = true; }
           }
         };
         v.addEventListener('loadedmetadata', trySeek);
@@ -528,24 +510,15 @@ export default function App() {
             if (Math.abs(v.currentTime - lastSaved) > 5) {
               lastSaved = v.currentTime;
               let payload = { type: 'TIME_UPDATE', time: v.currentTime, duration: v.duration || 0, url: location.href, pageTitle: document.title };
-              if (window !== window.parent) {
-                window.parent.postMessage(payload, '*');
-              } else {
-                try { window.ReactNativeWebView.postMessage(JSON.stringify(payload)); } catch(e) {}
-              }
+              if (window !== window.parent) { window.parent.postMessage(payload, '*'); } else { try { window.ReactNativeWebView.postMessage(JSON.stringify(payload)); } catch(e) {} }
             }
           }
         }, 1000);
       }
-
       setInterval(() => {
         document.querySelectorAll('video').forEach(attachToVideo);
         document.querySelectorAll('iframe').forEach(frame => {
-          try {
-            if (frame.contentDocument) {
-              frame.contentDocument.querySelectorAll('video').forEach(attachToVideo);
-            }
-          } catch(e) {}
+          try { if (frame.contentDocument) frame.contentDocument.querySelectorAll('video').forEach(attachToVideo); } catch(e) {}
         });
       }, 500);
     })();
@@ -634,7 +607,7 @@ export default function App() {
         </Modal>
       )}
 
-      {!targetUrl && (
+      {!targetUrl && !selectedMedia && (
         <View style={styles.floatingHeader}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', width: '100%', paddingHorizontal: 15 }}>
             <TouchableOpacity onPress={() => {setView('home'); setSelectedGenre(null); fetchHomeData();}}>
@@ -650,7 +623,48 @@ export default function App() {
         </View>
       )}
 
-      {!targetUrl ? (
+      {/* DETTAGLI SERIE TV: SCHERMATA COMPLETAMENTE NATIVA (STILE NETFLIX DEL VIDEO) */}
+      {selectedMedia && !targetUrl && (
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#000' }}>
+          <TouchableOpacity style={styles.backButtonNativo} onPress={() => setSelectedMedia(null)}>
+            <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 16 }}>← TORNA ALLA HOME</Text>
+          </TouchableOpacity>
+          <ScrollView style={{ flex: 1 }}>
+            <Image source={{ uri: BACKDROP_URL + selectedMedia.backdrop_path }} style={styles.detailsBackdrop} />
+            <View style={{ padding: 20 }}>
+              <Text style={styles.detailsTitle}>{selectedMedia.name}</Text>
+              <Text style={styles.detailsOverview}>{selectedMedia.overview || "Nessuna trama disponibile."}</Text>
+              
+              <Text style={styles.sectionLabel}>Seleziona Stagione</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 20 }}>
+                {selectedMedia.seasons?.filter(s => s.season_number > 0).map(s => (
+                  <TouchableOpacity key={s.id} style={[styles.seasonTab, activeSeason === s.season_number && styles.seasonTabActive]} onPress={() => setActiveSeason(s.season_number)}>
+                    <Text style={{ color: 'white', fontWeight: 'bold' }}>Stagione {s.season_number}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <Text style={styles.sectionLabel}>Episodi</Text>
+              {loadingEpisodes ? <ActivityIndicator color="#E50914" /> : (
+                <View>
+                  {episodesList.map(ep => (
+                    <TouchableOpacity key={ep.id} style={styles.episodeContainerNativo} onPress={() => startPlaying(selectedMedia, `${selectedMedia.name} Stagione ${activeSeason} Episodio ${ep.episode_number}`)}>
+                      <Image source={{ uri: ep.still_path ? BASE_IMAGE_URL + ep.still_path : (selectedMedia.poster_path ? BASE_IMAGE_URL + selectedMedia.poster_path : 'https://via.placeholder.com/150') }} style={styles.episodeThumbNativa} />
+                      <View style={{ flex: 1, marginLeft: 15, justifyContent: 'center' }}>
+                        <Text style={{ color: 'white', fontWeight: 'bold', fontSize: 15 }}>{ep.episode_number}. {ep.name}</Text>
+                        <Text style={{ color: 'gray', fontSize: 11, marginTop: 4 }} numberOfLines={3}>{ep.overview || "Clicca per avviare l'episodio."}</Text>
+                      </View>
+                      <Text style={{ color: '#E50914', fontSize: 24, paddingHorizontal: 10 }}>▶</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      )}
+
+      {!targetUrl && !selectedMedia && (
         <ScrollView style={{flex: 1}} contentContainerStyle={{ paddingTop: 90 }} showsVerticalScrollIndicator={false} onScroll={handleScroll} scrollEventThrottle={16}>
           <View style={{ backgroundColor: '#000', paddingBottom: 10 }}>
             <View style={styles.mediaToggleContainer}>
@@ -698,8 +712,8 @@ export default function App() {
                         <View style={styles.heroGradient}>
                           <Text style={styles.heroTitle}>{item.title || item.name}</Text>
                           <View style={{flexDirection: 'row', alignItems: 'center'}}>
-                            <TouchableOpacity style={styles.playBtn} onPress={() => startPlaying(item)}>
-                              <Text style={styles.playBtnText}>▶ RIPRODUCI</Text>
+                            <TouchableOpacity style={styles.playBtn} onPress={() => handleMediaSelection(item)}>
+                              <Text style={styles.playBtnText}>▶ INFO</Text>
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.heroAddBtn} onPress={() => toggleMyList(item)}>
                               <Text style={styles.heroAddBtnText}>{myList.find(x => x.id === item.id) ? '✓' : '+'}</Text>
@@ -727,22 +741,22 @@ export default function App() {
               {loading ? <ActivityIndicator color="#E50914" style={{marginTop: 150}} /> : (
                 <View style={styles.content}>
                   {filteredHistory.length > 0 && !selectedGenre && (
-                    <Row title={`Continua a guardare, ${activeProfile.name}`} data={filteredHistory} onPlay={(i) => startPlaying(i, true)} isHistory myList={myList} onToggleList={toggleMyList} />
+                    <Row title={`Continua a guardare, ${activeProfile.name}`} data={filteredHistory} onPlay={handleMediaSelection} isHistory myList={myList} onToggleList={toggleMyList} />
                   )}
                   {recommendations.length > 0 && !selectedGenre && (
-                    <Row title={`Scelti per te, ${activeProfile.name}`} data={recommendations} onPlay={startPlaying} myList={myList} onToggleList={toggleMyList} />
+                    <Row title={`Scelti per te, ${activeProfile.name}`} data={recommendations} onPlay={handleMediaSelection} myList={myList} onToggleList={toggleMyList} />
                   )}
                   {filteredMyList.length > 0 && !selectedGenre && (
-                    <Row title="La mia Lista" data={filteredMyList} onPlay={startPlaying} myList={myList} onToggleList={toggleMyList} />
+                    <Row title="La mia Lista" data={filteredMyList} onPlay={handleMediaSelection} myList={myList} onToggleList={toggleMyList} />
                   )}
                   {sections.trending && sections.trending.length > 0 && (
-                     <Row title={selectedGenre ? "I migliori della categoria" : "Tendenze della settimana"} data={sections.trending} onPlay={startPlaying} myList={myList} onToggleList={toggleMyList} />
+                     <Row title={selectedGenre ? "I migliori della categoria" : "Tendenze della settimana"} data={sections.trending} onPlay={handleMediaSelection} myList={myList} onToggleList={toggleMyList} />
                   )}
                   {sections.pop && sections.pop.length > 0 && (
-                     <Row title={mediaType === 'movie' ? "Film Consigliati" : "Serie TV Consigliate"} data={sections.pop} onPlay={startPlaying} myList={myList} onToggleList={toggleMyList} />
+                     <Row title={mediaType === 'movie' ? "Film Consigliati" : "Serie TV Consigliate"} data={sections.pop} onPlay={handleMediaSelection} myList={myList} onToggleList={toggleMyList} />
                   )}
                   {sections.top && sections.top.length > 0 && (
-                     <Row title="I Più Votati" data={sections.top} onPlay={startPlaying} myList={myList} onToggleList={toggleMyList} />
+                     <Row title="I Più Votati" data={sections.top} onPlay={handleMediaSelection} myList={myList} onToggleList={toggleMyList} />
                   )}
                 </View>
               )}
@@ -753,19 +767,21 @@ export default function App() {
               <Text style={styles.rowTitle}>Risultati per: {searchQuery}</Text>
               <View style={styles.grid}>
                 {sections.searchResults.map(m => (
-                  <MovieCard key={m.id} item={m} onPlay={startPlaying} myList={myList} onToggleList={toggleMyList} />
+                  <MovieCard key={m.id} item={m} onPlay={handleMediaSelection} myList={myList} onToggleList={toggleMyList} />
                 ))}
               </View>
             </View>
           )}
         </ScrollView>
-      ) : (
+      )}
+
+      {targetUrl && (
         <SafeAreaView style={{flex: 1, backgroundColor: '#000'}}>
           <View style={styles.browserBar}>
             <TouchableOpacity onPress={() => { if (webViewRef.current) webViewRef.current.goBack(); }} hasTVPreferredFocus={true}>
               <Text style={styles.barLink}>← INDIETRO</Text>
             </TouchableOpacity>
-            <Text style={styles.barTitle}>SHIELD ATTIVO 🛡️</Text>
+            <Text style={styles.barTitle}>SCHIELD ATTIVO 🛡️</Text>
             <TouchableOpacity onPress={() => { setTargetUrl(''); setCurrentMovie(null); }}>
               <Text style={styles.barLink}>CHIUDI</Text>
             </TouchableOpacity>
@@ -782,9 +798,7 @@ export default function App() {
             <WebView 
               ref={webViewRef}
               originWhitelist={['*']}
-              // 🔴 IL BLOCCO POP-UP PERFETTO (Non blocca la navigazione interna, blocca le nuove schede)
               setSupportMultipleWindows={false}
-              
               onLoadStart={() => setIsWebViewLoading(true)}
               onLoadEnd={() => setIsWebViewLoading(false)}
               onError={() => setIsWebViewLoading(false)}
@@ -911,5 +925,16 @@ const styles = StyleSheet.create({
   updateBtn: { backgroundColor: '#E50914', paddingVertical: 15, paddingHorizontal: 30, borderRadius: 5, width: '100%', alignItems: 'center' },
   updateBtnText: { color: 'white', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 },
   episodeBadge: { position: 'absolute', top: 5, left: 5, backgroundColor: '#E50914', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, zIndex: 10 },
-  episodeBadgeText: { color: 'white', fontSize: 9, fontWeight: 'bold' }
+  episodeBadgeText: { color: 'white', fontSize: 9, fontWeight: 'bold' },
+
+  // Stili per la Schermata Dettagli Nativa delle Serie
+  backButtonNativo: { padding: 15, backgroundColor: '#111', width: '100%', alignItems: 'flex-start' },
+  detailsBackdrop: { width: screenWidth, height: 210, resizeMode: 'cover' },
+  detailsTitle: { color: 'white', fontSize: 28, fontWeight: '900', marginBottom: 10 },
+  detailsOverview: { color: '#aaa', fontSize: 14, lineHeight: 20, marginBottom: 25 },
+  sectionLabel: { color: '#E50914', fontSize: 18, fontWeight: 'bold', marginBottom: 12, letterSpacing: 0.5 },
+  seasonTab: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 5, backgroundColor: '#222', marginRight: 10, borderWidth: 1, borderColor: '#333' },
+  seasonTabActive: { backgroundColor: '#E50914', borderColor: '#E50914' },
+  episodeContainerNativo: { flexDirection: 'row', backgroundColor: '#111', padding: 10, borderRadius: 8, marginBottom: 10, alignItems: 'center', borderWidth: 1, borderColor: '#222' },
+  episodeThumbNativa: { width: 90, height: 60, borderRadius: 4, backgroundColor: '#222' }
 });
