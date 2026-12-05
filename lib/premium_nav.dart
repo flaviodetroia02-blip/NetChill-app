@@ -7,8 +7,6 @@ class NavEntry {
   const NavEntry(this.label, this.icon);
 }
 
-/// Barra flottante a pillola: la voce attiva si illumina di rosso
-/// e mostra l'etichetta, con transizione animata.
 class PremiumNav extends StatelessWidget {
   final List<NavEntry> entries;
   final int index;
@@ -25,14 +23,17 @@ class PremiumNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Determina il colore attivo in base alla tab
+    final activeColor = index == 0 ? AppColors.daznYellow : AppColors.netflixRed;
+
     return Container(
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: const Color(0xE61B1B1F),
+        color: const Color(0xEE141414),
         borderRadius: BorderRadius.circular(40),
         border: Border.all(color: const Color(0x1AFFFFFF)),
         boxShadow: const [
-          BoxShadow(color: Color(0x73000000), blurRadius: 28, offset: Offset(0, 10)),
+          BoxShadow(color: Color(0xAA000000), blurRadius: 20, offset: Offset(0, 6)),
         ],
       ),
       child: Row(
@@ -43,6 +44,7 @@ class PremiumNav extends StatelessWidget {
               entry: entries[i],
               selected: i == index,
               showLabel: labelsAlways || i == index,
+              activeColor: activeColor,
               onTap: () => onChanged(i),
             ),
         ],
@@ -55,11 +57,13 @@ class _NavButton extends StatefulWidget {
   final NavEntry entry;
   final bool selected;
   final bool showLabel;
+  final Color activeColor;
   final VoidCallback onTap;
   const _NavButton({
     required this.entry,
     required this.selected,
     required this.showLabel,
+    required this.activeColor,
     required this.onTap,
   });
 
@@ -82,29 +86,36 @@ class _NavButtonState extends State<_NavButton> {
         focusColor: Colors.transparent,
         hoverColor: const Color(0x14FFFFFF),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
+          duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          padding: EdgeInsets.symmetric(horizontal: widget.showLabel ? 20 : 16, vertical: 12),
+          padding: EdgeInsets.symmetric(
+              horizontal: widget.showLabel ? 20 : 16, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(30),
-            gradient: sel
-                ? const LinearGradient(colors: [Color(0xFFEF2B4D), AppColors.accentDark])
-                : null,
+            color: sel ? widget.activeColor : null,
             border: Border.all(
-              color: _focused && !sel ? AppColors.accent : Colors.transparent,
+              color: _focused && !sel ? Colors.white : Colors.transparent,
               width: 2,
             ),
             boxShadow: sel
-                ? const [BoxShadow(color: Color(0x66E5173F), blurRadius: 18, offset: Offset(0, 4))]
+                ? [
+                    BoxShadow(
+                        color: widget.activeColor.withAlpha(102),
+                        blurRadius: 16,
+                        offset: const Offset(0, 3))
+                  ]
                 : null,
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(widget.entry.icon,
-                  size: 22, color: sel ? Colors.white : AppColors.textSecondary),
+                  size: 22,
+                  color: sel
+                      ? Colors.black
+                      : AppColors.textSecondary),
               AnimatedSize(
-                duration: const Duration(milliseconds: 240),
+                duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
                 child: widget.showLabel
                     ? Padding(
@@ -112,8 +123,10 @@ class _NavButtonState extends State<_NavButton> {
                         child: Text(
                           widget.entry.label,
                           style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: sel ? Colors.white : AppColors.textSecondary,
+                            fontWeight: FontWeight.w900,
+                            color: sel
+                                ? Colors.black
+                                : AppColors.textSecondary,
                           ),
                         ),
                       )
