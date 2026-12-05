@@ -4,13 +4,41 @@ const kAppName = 'PRIMA';
 const kAppTagline = 'Tutto in prima fila';
 
 class AppColors {
-  static const background = Color(0xFF111113);
-  static const surface = Color(0xFF1B1B1F);
-  static const surfaceHigh = Color(0xFF26262C);
-  static const accent = Color(0xFFE5173F);
-  static const accentDark = Color(0xFFB5102E);
-  static const textPrimary = Color(0xFFF4F4F6);
-  static const textSecondary = Color(0xFF9A9AA5);
+  // Base comune
+  static const background = Color(0xFF000000); // Nero puro, come DAZN e Netflix
+  static const surface = Color(0xFF141414); // Card scure
+  static const surfaceHigh = Color(0xFF2A2A2A);
+  static const textPrimary = Color(0xFFFFFFFF);
+  static const textSecondary = Color(0xFFB3B3B3);
+
+  // DAZN (Live TV)
+  static const daznYellow = Color(0xFFFFFF00);
+  static const daznDark = Color(0xFF1A1A1A);
+  static const accent = daznYellow; // default (cambia in base alla tab)
+  static const accentDark = Color(0xFFCCCC00);
+
+  // Netflix (Film/Serie)
+  static const netflixRed = Color(0xFFE50914);
+  static const netflixDark = Color(0xFFB20710);
+}
+
+/// Palette dinamica: l'app la imposta quando cambi tab
+class Palette {
+  static Color primary = AppColors.daznYellow;
+  static Color primaryDark = AppColors.accentDark;
+  static bool isDazn = true;
+
+  static void setDazn() {
+    primary = AppColors.daznYellow;
+    primaryDark = AppColors.accentDark;
+    isDazn = true;
+  }
+
+  static void setNetflix() {
+    primary = AppColors.netflixRed;
+    primaryDark = AppColors.netflixDark;
+    isDazn = false;
+  }
 }
 
 ThemeData buildTheme() {
@@ -18,7 +46,7 @@ ThemeData buildTheme() {
   return base.copyWith(
     scaffoldBackgroundColor: AppColors.background,
     colorScheme: const ColorScheme.dark(
-      primary: AppColors.accent,
+      primary: AppColors.daznYellow,
       surface: AppColors.surface,
       onSurface: AppColors.textPrimary,
     ),
@@ -26,22 +54,19 @@ ThemeData buildTheme() {
         .apply(bodyColor: AppColors.textPrimary, displayColor: AppColors.textPrimary)
         .copyWith(
           headlineMedium: const TextStyle(
-              fontSize: 30, fontWeight: FontWeight.w800, height: 1.1, letterSpacing: -0.5),
-          titleMedium: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-          bodySmall: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+              fontSize: 32,
+              fontWeight: FontWeight.w900,
+              height: 1.05,
+              letterSpacing: -0.8),
+          titleMedium: const TextStyle(
+              fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: -0.3),
+          bodySmall: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
         ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: ButtonStyle(
-        side: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 3) : null,
-        ),
-      ),
-    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: AppColors.surface,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(4),
         borderSide: BorderSide.none,
       ),
     ),
