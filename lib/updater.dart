@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
@@ -119,7 +120,6 @@ Future<File> _target() async {
 }
 
 /// Scarica l'aggiornamento e lo installa (Android: installazione guidata; Windows: sostituzione dei file).
-/// Restituisce un messaggio da mostrare all'utente, se serve.
 Future<String?> installUpdate(UpdateInfo u, void Function(double?) onProgress) async {
   final file = await _target();
   final client = http.Client();
@@ -178,6 +178,7 @@ Future<String?> installUpdate(UpdateInfo u, void Function(double?) onProgress) a
 }
 
 /// Banner "Nuova versione disponibile" con tasto Aggiorna.
+/// Su Firestick il tasto Aggiorna riceve il focus automaticamente all'apparizione.
 class UpdateBanner extends StatefulWidget {
   const UpdateBanner({super.key});
 
@@ -192,6 +193,10 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
   String? _error, _note;
   Timer? _timer;
 
+  // FocusNode dedicato: il D-pad punta qui appena il banner appare.
+  final _buttonFocus = FocusNode(debugLabel: 'UpdateButton');
+  final _containerFocus = FocusNode(debugLabel: 'UpdateBanner');
+
   @override
   void initState() {
     super.initState();
@@ -204,6 +209,8 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _buttonFocus.dispose();
+    _containerFocus.dispose();
     super.dispose();
   }
 
@@ -215,10 +222,19 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
   Future<void> _check() async {
     final u = await checkForUpdate();
     if (!mounted || u == null) return;
+    final wasNull = _info == null;
     setState(() {
       if (_info?.build != u.build) _hidden = false;
       _info = u;
     });
+    // Quando il banner appare (o cambia build), porta il focus sul tasto Aggiorna.
+    if (wasNull || !_hidden) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _info != null && !_hidden && !_busy) {
+          _buttonFocus.requestFocus();
+        }
+      });
+    }
   }
 
   Future<void> _run() async {
@@ -245,63 +261,98 @@ class _UpdateBannerState extends State<UpdateBanner> with WidgetsBindingObserver
     if (mounted) setState(() => _busy = false);
   }
 
+  void _hide() {
+    setState(() => _hidden = true);
+    // Riporta il focus fuori dal banner (la lista sottostante lo riprende).
+    FocusScope.of(context).unfocus();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is! KeyDownEvent) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.escape ||
+        e.logicalKey == LogicalKeyboardKey.goBack ||
+        e.logicalKey == LogicalKeyboardKey.browserBack) {
+      if (!_hidden) {
+        _hide();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_info == null || _hidden) return const SizedBox.shrink();
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 560),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
-        decoration: BoxDecoration(
-          color: const Color(0xF21B1B1F),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0x66E5173F)),
-          boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 28, offset: Offset(0, 10))],
-        ),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            const Icon(Icons.system_update_rounded, color: AppColors.accent),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Nuova versione disponibile',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                const SizedBox(height: 2),
-                Text(
-                  _error ??
-                      _note ??
-                      (_busy
-                          ? 'Scarico l\'aggiornamento…${_progress != null ? ' ${(_progress! * 100).round()}%' : ''}'
-                          : 'Aggiorna per avere le ultime novità.'),
-                  style: TextStyle(
-                      fontSize: 12.5, color: _error != null ? AppColors.accent : AppColors.textSecondary),
+    return FocusTraversalGroup(
+      policy: ReadingOrderTraversalPolicy(),
+      child: Focus(
+        focusNode: _containerFocus,
+        onKeyEvent: _onKey,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+            decoration: BoxDecoration(
+              color: const Color(0xF21B1B1F),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0x66E5173F)),
+              boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 28, offset: Offset(0, 10))],
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                const Icon(Icons.system_update_rounded, color: AppColors.accent),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('Nuova versione disponibile',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                    const SizedBox(height: 2),
+                    Text(
+                      _error ??
+                          _note ??
+                          (_busy
+                              ? 'Scarico l\'aggiornamento…${_progress != null ? ' ${(_progress! * 100).round()}%' : ''}'
+                              : 'Aggiorna per avere le ultime novità.'),
+                      style: TextStyle(
+                          fontSize: 12.5, color: _error != null ? AppColors.accent : AppColors.textSecondary),
+                    ),
+                  ]),
                 ),
+                if (!_busy) ...[
+                  Focus(
+                    focusNode: _buttonFocus,
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.select): _run,
+                        const SingleActivator(LogicalKeyboardKey.enter): _run,
+                      },
+                      child: FilledButton(
+                        onPressed: _run,
+                        autofocus: true,
+                        style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.accent, foregroundColor: Colors.white),
+                        child: Text(_note != null ? 'Riapri' : 'Aggiorna'),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Più tardi',
+                    onPressed: _hide,
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ],
               ]),
-            ),
-            if (!_busy) ...[
-              FilledButton(
-                onPressed: _run,
-                autofocus: Device.isTv,
-                style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.accent, foregroundColor: Colors.white),
-                child: Text(_note != null ? 'Riapri' : 'Aggiorna'),
-              ),
-              IconButton(
-                tooltip: 'Più tardi',
-                onPressed: () => setState(() => _hidden = true),
-                icon: const Icon(Icons.close_rounded, size: 20),
-              ),
-            ],
-          ]),
-          if (_busy) ...[
-            const SizedBox(height: 12),
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: LinearProgressIndicator(
-                  value: _progress, minHeight: 4, color: AppColors.accent, backgroundColor: const Color(0x33FFFFFF)),
-            ),
-          ],
-        ]),
+              if (_busy) ...[
+                const SizedBox(height: 12),
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: LinearProgressIndicator(
+                      value: _progress, minHeight: 4, color: AppColors.accent, backgroundColor: const Color(0x33FFFFFF)),
+                ),
+              ],
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -389,6 +440,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Chiudi')),
         if (c?.info != null && !_busy)
           FilledButton(
+            autofocus: true,
             onPressed: _run,
             style: FilledButton.styleFrom(backgroundColor: AppColors.accent, foregroundColor: Colors.white),
             child: const Text('Aggiorna ora'),
